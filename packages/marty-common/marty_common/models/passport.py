@@ -12,7 +12,7 @@ import logging
 import re
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 from uuid import UUID, uuid4
 
 # Import Pydantic for improved data validation
@@ -364,33 +364,19 @@ class ICaoPassport(BaseModel):
         return cls(**data)
 
 
-class Passport(BaseModel):
-    """Complete passport model including security data."""
-
-    id: UUID = Field(default_factory=uuid4)
-    passport_data: PassportData
-    mrz: str | None = None
-    security_object: str | None = None  # Document Security Object
-    chip_content: str | bytes | None = None  # Binary chip data as bytes or base64
-    data_groups: dict[str, DataGroup] = Field(default_factory=dict)
-
-    model_config = {
-        "validate_assignment": True,
-        "extra": "forbid",
-    }
+class _ChipContentMixin:
+    if TYPE_CHECKING:
+        chip_content: str | bytes | None
 
     @field_validator("chip_content")
     @classmethod
     def validate_chip_content(cls, v):
-        if v is not None and isinstance(v, str):
+        if isinstance(v, str):
             try:
-                # Check if it's a valid base64 string
                 base64.b64decode(v)
             except Exception as exc:
                 msg = "Chip content must be base64 encoded if provided as string"
                 raise ValueError(msg) from exc
-            else:
-                return v
         return v
 
     @property
@@ -410,6 +396,22 @@ class Passport(BaseModel):
         if isinstance(self.chip_content, bytes):
             return base64.b64encode(self.chip_content).decode("utf-8")
         return self.chip_content
+
+
+class Passport(_ChipContentMixin, BaseModel):
+    """Complete passport model including security data."""
+
+    id: UUID = Field(default_factory=uuid4)
+    passport_data: PassportData
+    mrz: str | None = None
+    security_object: str | None = None  # Document Security Object
+    chip_content: str | bytes | None = None  # Binary chip data as bytes or base64
+    data_groups: dict[str, DataGroup] = Field(default_factory=dict)
+
+    model_config = {
+        "validate_assignment": True,
+        "extra": "forbid",
+    }
 
     def to_icao_format(self) -> ICaoPassport:
         """Convert to ICAO Doc 9303 format passport."""
@@ -798,7 +800,7 @@ class VDSNCBarcode(BaseModel):
         return snake_to_camel_dict(data)
 
 
-class CMCCertificate(BaseModel):
+class CMCCertificate(_ChipContentMixin, BaseModel):
     """Complete Crew Member Certificate model including security data."""
 
     id: UUID = Field(default_factory=uuid4)
@@ -818,37 +820,6 @@ class CMCCertificate(BaseModel):
         "validate_assignment": True,
         "extra": "forbid",
     }
-
-    @field_validator("chip_content")
-    @classmethod
-    def validate_chip_content(cls, v):
-        if v is not None and isinstance(v, str):
-            try:
-                base64.b64decode(v)
-            except Exception as exc:
-                msg = "Chip content must be base64 encoded if provided as string"
-                raise ValueError(msg) from exc
-            else:
-                return v
-        return v
-
-    @property
-    def chip_content_bytes(self) -> bytes | None:
-        """Get chip content as bytes."""
-        if self.chip_content is None:
-            return None
-        if isinstance(self.chip_content, bytes):
-            return self.chip_content
-        return base64.b64decode(self.chip_content)
-
-    @property
-    def chip_content_base64(self) -> str | None:
-        """Get chip content as base64 encoded string."""
-        if self.chip_content is None:
-            return None
-        if isinstance(self.chip_content, bytes):
-            return base64.b64encode(self.chip_content).decode("utf-8")
-        return self.chip_content
 
     @property
     def uses_chip_security(self) -> bool:
