@@ -20,6 +20,25 @@ from .metrics import MetricsCollector
 logger = logging.getLogger(__name__)
 
 
+_RETRYABLE_CODES = frozenset(
+    {
+        grpc.StatusCode.UNAVAILABLE,
+        grpc.StatusCode.DEADLINE_EXCEEDED,
+        grpc.StatusCode.RESOURCE_EXHAUSTED,
+        grpc.StatusCode.ABORTED,
+        grpc.StatusCode.INTERNAL,
+    }
+)
+
+
+def _should_retry_grpc_error(error: grpc.RpcError) -> bool:
+    try:
+        status_code = error.code()
+    except AttributeError:
+        return False
+    return status_code in _RETRYABLE_CODES
+
+
 class ResilienceClientInterceptor(grpc.UnaryUnaryClientInterceptor):
     """Client-side interceptor for resilience patterns and error handling."""
 
@@ -58,25 +77,6 @@ class ResilienceClientInterceptor(grpc.UnaryUnaryClientInterceptor):
             self._method_circuit_breaker = CircuitBreaker(f"{self.service_name}_{method}", config)
             self._method_circuit_breakers[method] = self._method_circuit_breaker
         return self._method_circuit_breakers[method]
-
-    def _should_retry_grpc_error(self, error: grpc.RpcError) -> bool:
-        """Determine if a gRPC error should be retried."""
-        # Get the status code
-        try:
-            status_code = error.code()
-        except AttributeError:
-            return False
-
-        # Retry on specific transient errors
-        retryable_codes = {
-            grpc.StatusCode.UNAVAILABLE,
-            grpc.StatusCode.DEADLINE_EXCEEDED,
-            grpc.StatusCode.RESOURCE_EXHAUSTED,
-            grpc.StatusCode.ABORTED,
-            grpc.StatusCode.INTERNAL,  # Sometimes transient
-        }
-
-        return status_code in retryable_codes
 
     def _record_request_metrics(
         self, method: str, start_time: float, success: bool, error: Exception | None = None
@@ -145,7 +145,7 @@ class ResilienceClientInterceptor(grpc.UnaryUnaryClientInterceptor):
 
             except grpc.RpcError as error:
                 # Record failure for circuit breakers
-                if self._should_retry_grpc_error(error):
+                if _should_retry_grpc_error(error):
                     self.circuit_breaker.record_failure(error)
                     method_cb.record_failure(error)
 
@@ -205,23 +205,6 @@ class AsyncResilienceClientInterceptor(grpc_aio.UnaryUnaryClientInterceptor):
                 f"{self.service_name}_{method}_async", config
             )
         return self._method_circuit_breakers[method]
-
-    def _should_retry_grpc_error(self, error: grpc.aio.AioRpcError) -> bool:
-        """Determine if an async gRPC error should be retried."""
-        try:
-            status_code = error.code()
-        except AttributeError:
-            return False
-
-        retryable_codes = {
-            grpc.StatusCode.UNAVAILABLE,
-            grpc.StatusCode.DEADLINE_EXCEEDED,
-            grpc.StatusCode.RESOURCE_EXHAUSTED,
-            grpc.StatusCode.ABORTED,
-            grpc.StatusCode.INTERNAL,
-        }
-
-        return status_code in retryable_codes
 
     async def _record_request_metrics(
         self, method: str, start_time: float, success: bool, error: Exception | None = None
@@ -286,7 +269,7 @@ class AsyncResilienceClientInterceptor(grpc_aio.UnaryUnaryClientInterceptor):
 
             except grpc.aio.AioRpcError as error:
                 # Record failure for circuit breakers
-                if self._should_retry_grpc_error(error):
+                if _should_retry_grpc_error(error):
                     self.circuit_breaker.record_failure(error)
                     method_cb.record_failure(error)
 
