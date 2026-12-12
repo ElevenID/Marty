@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   policy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ElevenID/.github/.github/actions/open-source-audit@fdc683eb64bb4fb8c03234eed520cad9d9883523

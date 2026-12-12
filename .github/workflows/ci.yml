@@ -15,7 +15,7 @@ permissions:
 jobs:
   bandit:
     name: Bandit security scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -26,7 +26,7 @@ jobs:
         run: uv run --no-project --python 3.11 --with pytest==8.4.2 --with pytest-asyncio==1.2.0 --with PyYAML==6.0.3 --with pre-commit==4.3.0 python -m pytest tests/unit/bandit_gate_test.py -q
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     services:
       redis:
         image: redis:8.0.6@sha256:ae471bdc20de180beed36e347d170ec0bdf8faa327959ea1f24692f22b05b955
@@ -67,7 +67,7 @@ jobs:
     name: CI Gate
     if: always()
     needs: [test, bandit]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       actions: read
       contents: read
